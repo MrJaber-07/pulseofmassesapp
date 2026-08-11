@@ -24,6 +24,12 @@ const AdvancedSearch = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('refreshToken');
+    navigate('/login');
+  };
+
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setSearchForm((prev) => ({
@@ -38,7 +44,6 @@ const AdvancedSearch = () => {
     setError('');
 
     try {
-      // Map form fields to backend VoterSearchRequestDto parameters
       const params = {
         searchTerm: [searchForm.name, searchForm.surname, searchForm.fatherOrHusbandName, searchForm.voterId, searchForm.houseNo]
           .filter(Boolean)
@@ -64,29 +69,68 @@ const AdvancedSearch = () => {
   };
 
   return (
-    <div style={{ backgroundColor: '#f8f9fa', minHeight: '100vh', pb: 5 }}>
-      {/* Orange Gradient Header Bar */}
-      <div
-        className="p-3 text-white shadow-sm d-flex align-items-center justify-content-between mb-4"
+    <div style={{ backgroundColor: '#f8f9fa', minHeight: '100vh', paddingBottom: '40px' }}>
+      {/* Orange Gradient Header Bar with Home.png Logo, Logout & Platform Logo */}
+      <header
+        className="px-4 py-3 text-white shadow-sm d-flex align-items-center justify-content-between mb-4"
         style={{
           background: 'linear-gradient(135deg, #ff7e5f 0%, #feb47b 100%)',
-          borderBottomLeftRadius: '24px',
-          borderBottomRightRadius: '24px'
+          borderBottomLeftRadius: '20px',
+          borderBottomRightRadius: '20px',
+          boxShadow: '0 8px 24px rgba(255, 126, 95, 0.2)'
         }}
       >
-        <Button
-          variant="light"
-          className="rounded-circle p-2 d-flex align-items-center justify-content-center shadow-sm"
-          style={{ width: '40px', height: '40px' }}
-          onClick={() => navigate('/home')}
-        >
-          <i className="bi bi-chevron-left text-danger fw-bold"></i>
-        </Button>
-        <h4 className="fw-bold mb-0 me-auto ms-3">Advanced Search</h4>
-      </div>
+        <div className="d-flex align-items-center gap-3">
+          {/* Circular Home Button using /images/Home.png */}
+          <div
+            className="bg-white rounded-circle d-flex align-items-center justify-content-center shadow-sm overflow-hidden p-1"
+            style={{ width: '44px', height: '44px', flexShrink: 0, cursor: 'pointer' }}
+            onClick={() => navigate('/home')}
+            title="Go to Home"
+          >
+            <img
+              src="/images/Home.png"
+              alt="Home Logo"
+              style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+              onError={(e) => {
+                e.target.style.display = 'none';
+                if (e.target.nextSibling) e.target.nextSibling.style.display = 'block';
+              }}
+            />
+            <i className="bi bi-house-fill text-danger fs-5" style={{ display: 'none' }}></i>
+          </div>
+
+          <div>
+            <h4 className="fw-bold mb-0 text-white">Advanced Search</h4>
+            <small className="text-white-50 fw-medium">GOA Assembly Constituency</small>
+          </div>
+        </div>
+
+        <div className="d-flex align-items-center gap-3">
+          <Button
+            variant="outline-light"
+            size="sm"
+            className="rounded-pill px-3 fw-semibold border-2"
+            onClick={handleLogout}
+          >
+            Logout
+          </Button>
+
+          <div
+            className="bg-white rounded-circle d-flex align-items-center justify-content-center shadow-sm overflow-hidden p-1"
+            style={{ width: '44px', height: '44px', flexShrink: 0 }}
+          >
+            <img
+              src="/images/PulseOfTheMasses.png"
+              alt="Pulse of the Masses Logo"
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
+          </div>
+        </div>
+      </header>
 
       <Container style={{ maxWidth: '540px' }}>
-        {error && <Alert variant="danger">{error}</Alert>}
+        {error && <Alert variant="danger" dismissible onClose={() => setError('')}>{error}</Alert>}
 
         {/* Form Fields Card Stack */}
         <Card className="border-0 shadow-sm p-3 mb-4" style={{ borderRadius: '20px' }}>

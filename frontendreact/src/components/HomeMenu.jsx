@@ -25,6 +25,18 @@ const HomeMenu = () => {
       route: '/advanced-search'
     },
     {
+      id: 'booth-marking',
+      title: 'Booth Marking Portal',
+      image: '/images/field-surveys.png',
+      route: '/booth-marking'
+    },
+    {
+      id: 'live-turnout',
+      title: 'Live Turnout Tracker',
+      image: '/images/dashboard.png',
+      route: '/live-turnout'
+    },
+    {
       id: 'lists',
       title: 'Voter Lists',
       image: '/images/voter-lists.png',
@@ -42,7 +54,6 @@ const HomeMenu = () => {
       image: '/images/field-surveys.png',
       route: '/field-surveys'
     },
-
     {
       id: 'data',
       title: 'Data & Dashboard',
@@ -55,7 +66,6 @@ const HomeMenu = () => {
       image: '/images/settings.png',
       route: '/settings'
     }
-
   ];
 
   return (

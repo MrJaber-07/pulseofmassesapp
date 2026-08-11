@@ -2,11 +2,10 @@
 using Application.DTOs;
 using Application.Services;
 using Domain.Entities;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
-using Microsoft.EntityFrameworkCore;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 
 namespace Infrastructure.Services
@@ -51,15 +50,13 @@ namespace Infrastructure.Services
                 .OrderByDescending(x => x.Value)
                 .ToListAsync();
 
-            var voters = await votersQuery.Select(v => v.Age).ToListAsync();
-            var ageStats = new List<ChartDataDto>
-        {
-            new() { Label = "18-25 Yrs", Value = voters.Count(a => a >= 18 && a <= 25) },
-            new() { Label = "26-35 Yrs", Value = voters.Count(a => a >= 26 && a <= 35) },
-            new() { Label = "36-50 Yrs", Value = voters.Count(a => a >= 36 && a <= 50) },
-            new() { Label = "51-65 Yrs", Value = voters.Count(a => a >= 51 && a <= 65) },
-            new() { Label = "65+ Yrs", Value = voters.Count(a => a > 65) }
-        };
+            var ageStats = await votersQuery
+                .GroupBy(v => v.Age >= 18 && v.Age <= 25 ? "18-25 Yrs" :
+                              v.Age >= 26 && v.Age <= 35 ? "26-35 Yrs" :
+                              v.Age >= 36 && v.Age <= 50 ? "36-50 Yrs" :
+                              v.Age >= 51 && v.Age <= 65 ? "51-65 Yrs" : "65+ Yrs")
+                .Select(g => new ChartDataDto { Label = g.Key, Value = g.Count() })
+                .ToListAsync();
 
             return new DashboardStatsDto
             {
@@ -70,6 +67,41 @@ namespace Infrastructure.Services
                 CasteWiseVoters = casteStats,
                 AgeDemographics = ageStats
             };
+        }
+
+        // Party-Wise Preference Analytics Logic
+        public async Task<List<PartyVoteShareDto>> GetPartyWiseVoteShareAsync(int? boothId = null)
+        {
+            var query = _unitOfWork.Repository<Voter>().GetQueryable().AsNoTracking();
+
+            if (boothId.HasValue)
+                query = query.Where(v => v.BoothId == boothId.Value);
+
+            var totalSample = await query.CountAsync(v => v.PreferredPartyId != null);
+            if (totalSample == 0) return new List<PartyVoteShareDto>();
+
+            return await query
+                .Where(v => v.PreferredPartyId != null)
+                .GroupBy(v => v.PreferredParty!)
+                .Select(g => new PartyVoteShareDto
+                {
+                    PartyId = g.Key.Id,
+                    PartyName = g.Key.Name,
+                    ColorHex = g.Key.ColorHex,
+                    VoteCount = g.Count(),
+                    SharePercentage = Math.Round((double)g.Count() / totalSample * 100, 2)
+                })
+                .OrderByDescending(p => p.VoteCount)
+                .ToListAsync();
+        }
+
+        // Master Lookup Query for Political Parties
+        public async Task<List<PoliticalParty>> GetPartiesAsync()
+        {
+            return await _unitOfWork.Repository<PoliticalParty>()
+                .GetQueryable()
+                .AsNoTracking()
+                .ToListAsync();
         }
     }
 }

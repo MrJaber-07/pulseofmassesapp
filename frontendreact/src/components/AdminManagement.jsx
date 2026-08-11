@@ -1,44 +1,53 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Container, Card, Nav, Table, Button, Modal, Form, Badge, Alert, Spinner, Row, Col } from 'react-bootstrap';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Container, Card, Nav, Table, Button, Modal, Form, Badge, Alert, Spinner, Row, Col, InputGroup } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
 import {
   getVillages, createVillage, updateVillage, deleteVillage,
   getBoothsByVillage, createBooth, updateBooth, deleteBooth,
   getCastes, createCaste, updateCaste, deleteCaste,
-  masterSearchVoters, createVoter, updateVoter, deleteVoter
+  masterSearchVoters, createVoter, updateVoter, deleteVoter,
+  uploadVoterExcel
 } from '../services/voterService';
 
+// Helper to safely extract error message string from ASP.NET error object
 const parseApiError = (err, fallbackMsg = 'An error occurred.') => {
   const data = err.response?.data;
   if (typeof data === 'string') return data;
   if (data?.UserMessage) return data.UserMessage;
-  if (data?.SupportMessages) return data.SupportMessages;
   if (data?.ValidationMessage) return data.ValidationMessage;
+  if (data?.SupportMessages) return data.SupportMessages;
   if (data?.message) return data.message;
+  if (data?.title) return data.title;
   return fallbackMsg;
 };
 
 const AdminManagement = () => {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('villages');
+  const fileInputRef = useRef(null);
+
+  const [activeTab, setActiveTab] = useState('voters');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  // Tables & Dropdown Options State
+  // Smart Search & Filter State
+  const [searchTerm, setSearchTerm] = useState('');
+
+  // Table Data State
   const [villages, setVillages] = useState([]);
   const [booths, setBooths] = useState([]);
   const [castes, setCastes] = useState([]);
-  const [modalBooths, setModalBooths] = useState([]);
   const [voterData, setVoterData] = useState({ items: [], totalCount: 0, totalPages: 1 });
+  const [modalBooths, setModalBooths] = useState([]);
 
-  // Pagination State
+  // Pagination & Filter State
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [selectedVillageId, setSelectedVillageId] = useState('');
 
-  // Modal Form State
+  // Modal & Form State
   const [showModal, setShowModal] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
 
@@ -60,6 +69,13 @@ const AdminManagement = () => {
     reason: 'N/A'
   });
 
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('refreshToken');
+    navigate('/login');
+  };
+
+  // Load Data via API based on Active Tab & Smart Search
   const loadTabData = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -83,7 +99,11 @@ const AdminManagement = () => {
         const res = await getCastes();
         setCastes(res.data);
       } else if (activeTab === 'voters') {
-        const res = await masterSearchVoters({ pageNumber: currentPage, pageSize: itemsPerPage });
+        const res = await masterSearchVoters({
+          pageNumber: currentPage,
+          pageSize: itemsPerPage,
+          searchTerm: searchTerm.trim() || undefined
+        });
         setVoterData(res.data);
         const [vRes, cRes] = await Promise.all([getVillages(), getCastes()]);
         setVillages(vRes.data);
@@ -94,13 +114,13 @@ const AdminManagement = () => {
     } finally {
       setLoading(false);
     }
-  }, [activeTab, currentPage, itemsPerPage, selectedVillageId]);
+  }, [activeTab, currentPage, itemsPerPage, selectedVillageId, searchTerm]);
 
   useEffect(() => {
     loadTabData();
   }, [loadTabData]);
 
-  // Dynamically load booths whenever village changes in modal
+  // Dynamically load booths whenever Village changes in Modal
   useEffect(() => {
     if (showModal && activeTab === 'voters' && formData.villageId) {
       getBoothsByVillage(formData.villageId)
@@ -114,6 +134,38 @@ const AdminManagement = () => {
         .catch(() => setModalBooths([]));
     }
   }, [showModal, activeTab, formData.villageId]);
+
+  // Handle Excel Upload
+  const handleExcelUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const uploadFormData = new FormData();
+    uploadFormData.append('file', file);
+
+    setUploading(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      await uploadVoterExcel(uploadFormData);
+      setSuccess('Excel voters file uploaded and imported successfully!');
+      loadTabData();
+    } catch (err) {
+      setError(parseApiError(err, 'Failed to import Excel file.'));
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleTabSelect = (selected) => {
+    setActiveTab(selected);
+    setCurrentPage(1);
+    setSearchTerm('');
+    setError('');
+    setSuccess('');
+  };
 
   const handleOpenModal = (item = null) => {
     setEditingItem(item);
@@ -244,12 +296,34 @@ const AdminManagement = () => {
     }
   };
 
-  const activeList = activeTab === 'voters' ? voterData.items : (activeTab === 'villages' ? villages : activeTab === 'booths' ? booths : castes);
-  const totalPages = activeTab === 'voters' ? (voterData.totalPages || 1) : (Math.ceil(activeList.length / itemsPerPage) || 1);
-  const displayedItems = activeTab === 'voters' ? voterData.items : activeList.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  // Compute Active List with Local Search for Villages/Booths/Castes
+  const getActiveList = () => {
+    let list = [];
+    if (activeTab === 'villages') list = villages;
+    else if (activeTab === 'booths') list = booths;
+    else if (activeTab === 'castes') list = castes;
+    else return voterData.items;
+
+    if (!searchTerm.trim()) return list;
+    const term = searchTerm.toLowerCase();
+    return list.filter((item) =>
+      (item.name && item.name.toLowerCase().includes(term)) ||
+      (item.boothNumber && String(item.boothNumber).includes(term))
+    );
+  };
+
+  const activeList = getActiveList();
+  const totalPages = activeTab === 'voters'
+    ? (voterData.totalPages || 1)
+    : (Math.ceil(activeList.length / itemsPerPage) || 1);
+
+  const displayedItems = activeTab === 'voters'
+    ? voterData.items
+    : activeList.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   return (
     <div style={{ backgroundColor: '#f4f6f9', minHeight: '100vh', paddingBottom: '40px' }}>
+      {/* Enterprise Header Bar */}
       <header
         className="text-white px-4 py-3 mb-4"
         style={{
@@ -262,19 +336,60 @@ const AdminManagement = () => {
         <Container fluid className="d-flex align-items-center justify-content-between flex-wrap gap-2">
           <div className="d-flex align-items-center gap-3">
             <div
-              className="bg-white rounded-circle d-flex align-items-center justify-content-center shadow-sm p-1"
-              style={{ width: '44px', height: '44px', cursor: 'pointer' }}
+              className="bg-white rounded-circle d-flex align-items-center justify-content-center shadow-sm overflow-hidden p-1"
+              style={{ width: '44px', height: '44px', flexShrink: 0, cursor: 'pointer' }}
               onClick={() => navigate('/home')}
+              title="Go to Home"
             >
-              <img src="/images/Home.png" alt="Home" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+              <img
+                src="/images/Home.png"
+                alt="Home Logo"
+                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                onError={(e) => {
+                  e.target.style.display = 'none';
+                  if (e.target.nextSibling) e.target.nextSibling.style.display = 'block';
+                }}
+              />
+              <i className="bi bi-house-fill text-danger fs-5" style={{ display: 'none' }}></i>
             </div>
             <div>
               <h4 className="fw-bold mb-0 text-white">Admin CRUD Management</h4>
               <small className="text-white-50 fw-medium">GOA Assembly Constituency</small>
             </div>
           </div>
-          <div className="bg-white rounded-circle d-flex align-items-center justify-content-center shadow-sm p-1" style={{ width: '44px', height: '44px' }}>
-            <img src="/images/PulseOfTheMasses.png" alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+
+          <div className="d-flex align-items-center gap-3">
+            <input type="file" ref={fileInputRef} onChange={handleExcelUpload} accept=".xlsx, .xls" style={{ display: 'none' }} />
+
+            <Button
+              variant="light"
+              size="sm"
+              className="rounded-pill px-3 fw-semibold shadow-sm"
+              style={{ color: '#e65100' }}
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading}
+            >
+              {uploading ? (
+                <>
+                  <Spinner animation="border" size="sm" className="me-1" /> Uploading...
+                </>
+              ) : (
+                'Import Excel'
+              )}
+            </Button>
+
+            <Button
+              variant="outline-light"
+              size="sm"
+              className="rounded-pill px-3 fw-semibold border-2"
+              onClick={handleLogout}
+            >
+              Logout
+            </Button>
+
+            <div className="bg-white rounded-circle d-flex align-items-center justify-content-center shadow-sm overflow-hidden p-1" style={{ width: '44px', height: '44px' }}>
+              <img src="/images/PulseOfTheMasses.png" alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            </div>
           </div>
         </Container>
       </header>
@@ -285,7 +400,7 @@ const AdminManagement = () => {
 
         <Card className="border-0 shadow-sm" style={{ borderRadius: '20px', overflow: 'hidden' }}>
           <Card.Header className="bg-white border-0 pt-3 px-4">
-            <Nav variant="pills" activeKey={activeTab} onSelect={(tab) => { setActiveTab(tab); setCurrentPage(1); setError(''); setSuccess(''); }}>
+            <Nav variant="pills" activeKey={activeTab} onSelect={handleTabSelect}>
               <Nav.Item><Nav.Link eventKey="villages" className="fw-semibold rounded-pill px-4">Villages</Nav.Link></Nav.Item>
               <Nav.Item><Nav.Link eventKey="booths" className="fw-semibold rounded-pill px-4">Booths</Nav.Link></Nav.Item>
               <Nav.Item><Nav.Link eventKey="castes" className="fw-semibold rounded-pill px-4">Castes</Nav.Link></Nav.Item>
@@ -294,13 +409,69 @@ const AdminManagement = () => {
           </Card.Header>
 
           <Card.Body className="p-4">
-            <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-              <h5 className="fw-bold text-dark mb-0 text-capitalize">
-                {activeTab} Management <Badge bg="danger" className="ms-1 rounded-pill">{activeTab === 'voters' ? voterData.totalCount : activeList.length}</Badge>
-              </h5>
-              <Button variant="danger" size="sm" className="rounded-pill px-3 fw-semibold shadow-sm" style={{ backgroundColor: '#e65100', border: 'none' }} onClick={() => handleOpenModal()}>
-                <i className="bi bi-plus-lg me-1"></i> Add New {activeTab.slice(0, -1)}
-              </Button>
+            {/* Top Toolbar: Search Bar + Action Controls */}
+            <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-3">
+              <div className="d-flex align-items-center gap-3 flex-grow-1" style={{ maxWidth: '600px' }}>
+                <h5 className="fw-bold text-dark mb-0 text-capitalize flex-shrink-0">
+                  {activeTab} Management{' '}
+                  <Badge bg="danger" className="ms-1 rounded-pill">
+                    {activeTab === 'voters' ? voterData.totalCount : activeList.length}
+                  </Badge>
+                </h5>
+
+                {/* Smart Search Bar */}
+                <InputGroup className="shadow-sm rounded-pill overflow-hidden border">
+                  <InputGroup.Text className="bg-white border-0 ps-3">
+                    <i className="bi bi-search text-muted"></i>
+                  </InputGroup.Text>
+                  <Form.Control
+                    type="text"
+                    placeholder={`Smart Search ${activeTab}...`}
+                    value={searchTerm}
+                    onChange={(e) => {
+                      setSearchTerm(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className="border-0 shadow-none ps-1 py-2"
+                  />
+                  {searchTerm && (
+                    <Button
+                      variant="white"
+                      className="border-0 pe-3 text-secondary"
+                      onClick={() => {
+                        setSearchTerm('');
+                        setCurrentPage(1);
+                      }}
+                    >
+                      <i className="bi bi-x-circle-fill"></i>
+                    </Button>
+                  )}
+                </InputGroup>
+              </div>
+
+              <div className="d-flex align-items-center gap-2">
+                {activeTab === 'booths' && (
+                  <Form.Select
+                    size="sm"
+                    className="rounded-3"
+                    value={selectedVillageId}
+                    onChange={(e) => setSelectedVillageId(e.target.value)}
+                    style={{ width: '180px' }}
+                  >
+                    {villages.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                  </Form.Select>
+                )}
+
+                <Button
+                  variant="danger"
+                  size="sm"
+                  className="rounded-pill px-3 fw-semibold shadow-sm text-nowrap"
+                  style={{ backgroundColor: '#e65100', border: 'none' }}
+                  onClick={() => handleOpenModal()}
+                >
+                  <i className="bi bi-plus-lg me-1"></i> Add New {activeTab.slice(0, -1)}
+                </Button>
+              </div>
             </div>
 
             {loading ? (
@@ -356,9 +527,17 @@ const AdminManagement = () => {
                         </td>
                       </tr>
                     ))}
+                    {displayedItems.length === 0 && (
+                      <tr>
+                        <td colSpan={activeTab === 'voters' ? 8 : 3} className="text-center py-4 text-muted">
+                          {searchTerm ? `No ${activeTab} matching "${searchTerm}".` : `No records found in server database.`}
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </Table>
 
+                {/* Pagination Controls */}
                 <div className="d-flex justify-content-between align-items-center p-3 border-top bg-white flex-wrap gap-2">
                   <div className="d-flex align-items-center gap-2">
                     <span className="small text-muted fw-semibold">Rows per page:</span>
@@ -379,6 +558,7 @@ const AdminManagement = () => {
           </Card.Body>
         </Card>
 
+        {/* Modal for Create/Edit */}
         <Modal show={showModal} onHide={() => setShowModal(false)} centered size={activeTab === 'voters' ? 'lg' : 'md'}>
           <Modal.Header closeButton>
             <Modal.Title className="fs-6 fw-bold">{editingItem ? 'Edit' : 'Create'} {activeTab.slice(0, -1)} Record</Modal.Title>
@@ -390,6 +570,21 @@ const AdminManagement = () => {
                   <Form.Label className="small fw-semibold">Name</Form.Label>
                   <Form.Control type="text" name="name" required value={formData.name} onChange={handleInputChange} />
                 </Form.Group>
+              )}
+
+              {activeTab === 'booths' && (
+                <>
+                  <Form.Group className="mb-3">
+                    <Form.Label className="small fw-semibold">Booth Number</Form.Label>
+                    <Form.Control type="number" name="boothNumber" required value={formData.boothNumber} onChange={handleInputChange} />
+                  </Form.Group>
+                  <Form.Group className="mb-3">
+                    <Form.Label className="small fw-semibold">Select Village</Form.Label>
+                    <Form.Select name="villageId" value={formData.villageId} onChange={handleInputChange} required>
+                      {villages.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                    </Form.Select>
+                  </Form.Group>
+                </>
               )}
 
               {activeTab === 'voters' && (

@@ -1,263 +1,223 @@
-import React, { useState, useEffect } from 'react';
-import { Container, Card, ListGroup, Button, Form, Modal, Table, Badge, Spinner } from 'react-bootstrap';
+import React from 'react';
+import { Container, Card, Row, Col, Button, Badge } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
-import { getVillages, getCastes, masterSearchVoters } from '../services/voterService';
 
 const VoterLists = () => {
   const navigate = useNavigate();
 
-  const [villages, setVillages] = useState([]);
-  const [castes, setCastes] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState(null);
-  const [activeFilter, setActiveFilter] = useState({ label: '' });
-  const [voterData, setVoterData] = useState({ items: [], totalCount: 0 });
-  const [loading, setLoading] = useState(false);
-  const [showModal, setShowModal] = useState(false);
-
-  useEffect(() => {
-    Promise.all([getVillages(), getCastes()])
-      .then(([vRes, cRes]) => {
-        setVillages(vRes.data);
-        setCastes(cRes.data);
-      })
-      .catch((err) => console.error('Failed to load lookup data:', err));
-  }, []);
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('refreshToken');
+    navigate('/login');
+  };
 
   const listCategories = [
     {
       id: 'alphabetical',
       title: 'Alphabetical List (A-Z)',
-      icon: 'bi-sort-alpha-down',
-      action: () => openListWithParams({ sortBy: 'FullName', isDescending: false }, 'Alphabetical List (A-Z)')
+      description: 'View voters sorted alphabetically by name.',
+      imageSrc: '/images/alphabetical.png',
+      fallbackIcon: 'bi-sort-alpha-down',
+      color: '#1565c0',
+      badge: 'A-Z'
     },
     {
       id: 'village',
       title: 'By Village',
-      icon: 'bi-house-door',
-      type: 'dropdown',
-      options: villages.map((v) => ({ id: v.id, label: v.name })),
-      onSelect: (item) => openListWithParams({ villageId: item.id }, `Village: ${item.label}`)
+      description: 'Filter voter lists grouped by village distribution.',
+      imageSrc: '/images/village.png',
+      fallbackIcon: 'bi-house-door-fill',
+      color: '#e65100',
+      badge: 'Location'
     },
     {
       id: 'booth',
       title: 'By Booth / Part No.',
-      icon: 'bi-grid-3x3-gap',
-      type: 'input',
-      placeholder: 'Enter Booth Number (e.g. 10)',
-      onSubmit: (val) => openListWithParams({ boothId: val }, `Booth No: ${val}`)
+      description: 'Browse voter rolls categorized by polling booth parts.',
+      imageSrc: '/images/booth.png',
+      fallbackIcon: 'bi-building',
+      color: '#2e7d32',
+      badge: 'Booth Wise'
     },
     {
       id: 'gender',
       title: 'By Gender',
-      icon: 'bi-gender-ambiguous',
-      type: 'dropdown',
-      options: [
-        { id: 'Male', label: 'Male Voters' },
-        { id: 'Female', label: 'Female Voters' }
-      ],
-      onSelect: (item) => openListWithParams({ gender: item.id }, `Gender: ${item.label}`)
+      description: 'Analyze voter distribution by Male, Female, and Others.',
+      imageSrc: '/images/gender.png',
+      fallbackIcon: 'bi-gender-ambiguous',
+      color: '#e91e63',
+      badge: 'Demographics'
     },
     {
       id: 'age',
       title: 'By Age Group',
-      icon: 'bi-person-badge',
-      type: 'dropdown',
-      options: [
-        { min: 18, max: 30, label: 'Youth (18 - 30 Years)' },
-        { min: 31, max: 50, label: 'Middle Age (31 - 50 Years)' },
-        { min: 51, max: 120, label: 'Senior Citizens (51+ Years)' }
-      ],
-      onSelect: (item) => openListWithParams({ minAge: item.min, maxAge: item.max }, `Age: ${item.label}`)
+      description: 'Group voters by young, middle-aged, and senior demographics.',
+      imageSrc: '/images/age.png',
+      fallbackIcon: 'bi-bar-chart-line-fill',
+      color: '#00897b',
+      badge: 'Age Brackets'
     },
     {
       id: 'caste',
-      title: 'By Caste',
-      icon: 'bi-people',
-      type: 'dropdown',
-      options: castes.map((c) => ({ id: c.id, label: c.name })),
-      onSelect: (item) => openListWithParams({ casteId: item.id }, `Caste: ${item.label}`)
+      title: 'By Caste & Category',
+      description: 'Categorized voter listing based on registered caste groups.',
+      imageSrc: '/images/caste.png',
+      fallbackIcon: 'bi-people-fill',
+      color: '#8e24aa',
+      badge: 'Category'
     },
     {
       id: 'status',
       title: 'By Status (Active / Deleted / Additions)',
-      icon: 'bi-check-circle',
-      type: 'dropdown',
-      options: [
-        { id: 'Active', label: 'Active Voters' },
-        { id: 'Additions', label: 'New Additions' },
-        { id: 'Deleted', label: 'Deleted / Dead' }
-      ],
-      onSelect: (item) => openListWithParams({ status: item.id }, `Status: ${item.label}`)
+      description: 'Filter active electoral roll, new additions, or deleted entries.',
+      imageSrc: '/images/status.png',
+      fallbackIcon: 'bi-pie-chart-fill',
+      color: '#f57c00',
+      badge: 'Status'
     },
     {
       id: 'house',
       title: 'By House Number Order',
-      icon: 'bi-building',
-      action: () => openListWithParams({ sortBy: 'HouseNo', isDescending: false }, 'Ordered by House Number')
+      description: 'Sequence voter roll according to residential house numbers.',
+      imageSrc: '/images/house.png',
+      fallbackIcon: 'bi-hash',
+      color: '#43a047',
+      badge: 'Sequential'
     }
   ];
 
-  const openListWithParams = async (params, label) => {
-    setActiveFilter({ label });
-    setSelectedCategory(null);
-    setLoading(true);
-    setShowModal(true);
-
-    try {
-      const res = await masterSearchVoters({
-        pageNumber: 1,
-        pageSize: 100,
-        ...params
-      });
-      setVoterData(res.data);
-    } catch (err) {
-      console.error('Failed to load list records:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
-    <div style={{ backgroundColor: '#f8f9fa', minHeight: '100vh', paddingBottom: '30px' }}>
-      <div
-        className="p-3 text-white shadow-sm d-flex align-items-center mb-4"
+    <div style={{ backgroundColor: '#f4f6f9', minHeight: '100vh', paddingBottom: '50px' }}>
+      {/* Enterprise Header Bar */}
+      <header
+        className="text-white px-4 py-3 mb-4"
         style={{
-          background: 'linear-gradient(135deg, #ff7e5f 0%, #feb47b 100%)',
-          borderBottomLeftRadius: '24px',
-          borderBottomRightRadius: '24px'
+          background: 'linear-gradient(135deg, #e65100 0%, #ff7043 50%, #ff8a65 100%)',
+          borderBottomLeftRadius: '20px',
+          borderBottomRightRadius: '20px',
+          boxShadow: '0 8px 24px rgba(230, 81, 0, 0.2)'
         }}
       >
-        <Button
-          variant="light"
-          className="rounded-circle p-2 d-flex align-items-center justify-content-center shadow-sm"
-          style={{ width: '40px', height: '40px' }}
-          onClick={() => navigate('/home')}
-        >
-          <i className="bi bi-chevron-left text-danger fw-bold"></i>
-        </Button>
-        <h4 className="fw-bold mb-0 ms-3">Voter Lists</h4>
-      </div>
-
-      <Container style={{ maxWidth: '600px' }}>
-        <Card className="border-0 shadow-sm" style={{ borderRadius: '20px', overflow: 'hidden' }}>
-          <ListGroup variant="flush">
-            {listCategories.map((cat) => (
-              <React.Fragment key={cat.id}>
-                <ListGroup.Item
-                  action
-                  className="d-flex align-items-center justify-content-between p-3 border-bottom"
-                  onClick={() => {
-                    if (cat.action) {
-                      cat.action();
-                    } else {
-                      setSelectedCategory(selectedCategory === cat.id ? null : cat.id);
-                    }
-                  }}
-                >
-                  <div className="d-flex align-items-center gap-3">
-                    <i className={`bi ${cat.icon} fs-4 text-danger`}></i>
-                    <span className="fw-semibold text-dark">{cat.title}</span>
-                  </div>
-                  <i className={`bi bi-chevron-${selectedCategory === cat.id ? 'up' : 'right'} text-muted`}></i>
-                </ListGroup.Item>
-
-                {selectedCategory === cat.id && cat.options && (
-                  <div className="bg-light p-3 border-bottom">
-                    <div className="d-flex flex-wrap gap-2">
-                      {cat.options.map((opt, idx) => (
-                        <Button
-                          key={idx}
-                          variant="outline-danger"
-                          size="sm"
-                          className="rounded-pill"
-                          onClick={() => cat.onSelect(opt)}
-                        >
-                          {opt.label}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {selectedCategory === cat.id && cat.type === 'input' && (
-                  <div className="bg-light p-3 border-bottom">
-                    <Form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const val = e.target.elements.boothVal.value;
-                        if (val) cat.onSubmit(val);
-                      }}
-                      className="d-flex gap-2"
-                    >
-                      <Form.Control
-                        type="number"
-                        name="boothVal"
-                        placeholder={cat.placeholder}
-                        size="sm"
-                        required
-                      />
-                      <Button type="submit" variant="danger" size="sm">
-                        View
-                      </Button>
-                    </Form>
-                  </div>
-                )}
-              </React.Fragment>
-            ))}
-          </ListGroup>
-        </Card>
-      </Container>
-
-      <Modal show={showModal} onHide={() => setShowModal(false)} size="lg" centered scrollable>
-        <Modal.Header closeButton className="bg-light">
-          <Modal.Title className="fs-6 fw-bold">
-            {activeFilter.label} <Badge bg="primary" className="ms-2">{voterData.totalCount} Records</Badge>
-          </Modal.Title>
-        </Modal.Header>
-        <Modal.Body className="p-0">
-          {loading ? (
-            <div className="text-center py-5">
-              <Spinner animation="border" variant="danger" />
+        <Container fluid className="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          {/* Left: Home Navigation & Title */}
+          <div className="d-flex align-items-center gap-3">
+            <div
+              className="bg-white rounded-circle d-flex align-items-center justify-content-center shadow-sm overflow-hidden p-1"
+              style={{ width: '44px', height: '44px', flexShrink: 0, cursor: 'pointer' }}
+              onClick={() => navigate('/home')}
+              title="Go to Home"
+            >
+              <img
+                src="/images/Home.png"
+                alt="Home Logo"
+                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                onError={(e) => {
+                  e.target.style.display = 'none';
+                  if (e.target.nextSibling) e.target.nextSibling.style.display = 'block';
+                }}
+              />
+              <i className="bi bi-house-fill text-danger fs-5" style={{ display: 'none' }}></i>
             </div>
-          ) : (
-            <Table responsive hover className="align-middle mb-0">
-              <thead className="table-dark">
-                <tr>
-                  <th>Sr</th>
-                  <th>EPIC No</th>
-                  <th>Name</th>
-                  <th>Father / Husband</th>
-                  <th>Age</th>
-                  <th>Gender</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {voterData.items.map((v) => (
-                  <tr key={v.id}>
-                    <td>{v.srNo}</td>
-                    <td><Badge bg="secondary">{v.epicNo}</Badge></td>
-                    <td><strong>{v.fullName}</strong></td>
-                    <td>{v.fatherOrHusbandName || '-'}</td>
-                    <td>{v.age}</td>
-                    <td>{v.gender}</td>
-                    <td>
-                      <Badge bg={v.status === 'Active' ? 'success' : 'warning'}>
-                        {v.status}
+
+            <div>
+              <h4 className="fw-bold mb-0 text-white" style={{ letterSpacing: '0.3px' }}>
+                Voter Lists & Categorization
+              </h4>
+              <small className="text-white-50 fw-medium">GOA Assembly Constituency</small>
+            </div>
+          </div>
+
+          {/* Right: Logout & Platform Logo */}
+          <div className="d-flex align-items-center gap-3">
+            <Button
+              variant="outline-light"
+              size="sm"
+              className="rounded-pill px-3 fw-semibold border-2"
+              onClick={handleLogout}
+            >
+              Logout
+            </Button>
+
+            <div
+              className="bg-white rounded-circle d-flex align-items-center justify-content-center shadow-sm overflow-hidden p-1"
+              style={{ width: '44px', height: '44px', flexShrink: 0 }}
+            >
+              <img
+                src="/images/PulseOfTheMasses.png"
+                alt="Pulse of the Masses Logo"
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
+            </div>
+          </div>
+        </Container>
+      </header>
+
+      {/* Main Grid Layout */}
+      <Container style={{ maxWidth: '900px' }}>
+        <Row className="g-3">
+          {listCategories.map((item) => (
+            <Col md={6} key={item.id}>
+              <Card
+                className="h-100 border-0 shadow-sm p-3"
+                style={{
+                  borderRadius: '18px',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease-in-out',
+                  backgroundColor: '#ffffff'
+                }}
+                onClick={() => navigate(`/voters?filter=${item.id}`)}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.transform = 'translateY(-4px)';
+                  e.currentTarget.style.boxShadow = '0 12px 24px rgba(0,0,0,0.08)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.transform = 'translateY(0)';
+                  e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.04)';
+                }}
+              >
+                <div className="d-flex align-items-center gap-3">
+                  {/* Image Container with Fallback Icon */}
+                  <div
+                    className="rounded-4 d-flex align-items-center justify-content-center flex-shrink-0 p-2 shadow-sm"
+                    style={{
+                      width: '56px',
+                      height: '56px',
+                      backgroundColor: `${item.color}12`,
+                      border: `1px solid ${item.color}25`
+                    }}
+                  >
+                    <img
+                      src={item.imageSrc}
+                      alt={item.title}
+                      style={{ width: '32px', height: '32px', objectFit: 'contain' }}
+                      onError={(e) => {
+                        e.target.style.display = 'none';
+                        if (e.target.nextSibling) e.target.nextSibling.style.display = 'inline-block';
+                      }}
+                    />
+                    <i
+                      className={`bi ${item.fallbackIcon} fs-4`}
+                      style={{ color: item.color, display: 'none' }}
+                    ></i>
+                  </div>
+
+                  <div className="flex-grow-1">
+                    <div className="d-flex align-items-center justify-content-between mb-1">
+                      <h6 className="fw-bold text-dark mb-0">{item.title}</h6>
+                      <Badge bg="light" text="dark" className="border rounded-pill small fw-normal">
+                        {item.badge}
                       </Badge>
-                    </td>
-                  </tr>
-                ))}
-                {voterData.items.length === 0 && (
-                  <tr>
-                    <td colSpan="7" className="text-center py-4 text-muted">No records found for this list filter.</td>
-                  </tr>
-                )}
-              </tbody>
-            </Table>
-          )}
-        </Modal.Body>
-      </Modal>
+                    </div>
+                    <small className="text-muted d-block lh-sm">{item.description}</small>
+                  </div>
+
+                  <i className="bi bi-chevron-right text-muted ms-1"></i>
+                </div>
+              </Card>
+            </Col>
+          ))}
+        </Row>
+      </Container>
     </div>
   );
 };

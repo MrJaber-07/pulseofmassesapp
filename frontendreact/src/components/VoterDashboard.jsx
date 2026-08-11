@@ -208,14 +208,14 @@ const VoterDashboard = () => {
 
         {/* Right Header Section */}
         <div className="d-flex align-items-center gap-2">
-          <Button
+          {/* <Button
             variant="light"
             size="sm"
             className="fw-bold text-danger rounded-pill px-3 shadow-sm"
             onClick={() => setShowUploadModal(true)}
           >
             <i className="bi bi-file-earmark-excel me-1"></i> Import Excel
-          </Button>
+          </Button> */}
           <Button
             variant="outline-light"
             size="sm"

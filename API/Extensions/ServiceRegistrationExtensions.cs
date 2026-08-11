@@ -1,4 +1,5 @@
 using API.Filters;
+using API.Services;
 using Application.Abstractions;
 using Application.Repositories;
 using Application.Services;
@@ -23,6 +24,10 @@ namespace API.Extensions
             services.AddScoped<IAnalyticsService, AnalyticsService>();
             services.AddScoped<ISurveyService, SurveyService>();
             services.AddScoped<IExcelImportService, ExcelImportService>();
+            services.AddScoped<ITurnoutHubService, TurnoutHubService>();
+
+            services.AddSignalR();
+
 
             services.AddScoped<LogActionFilter>();
             services.AddScoped<ValidationFilter>();

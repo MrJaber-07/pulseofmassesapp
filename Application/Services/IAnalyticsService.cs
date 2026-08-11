@@ -1,4 +1,5 @@
 ﻿using Application.DTOs;
+using Domain.Entities;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,5 +11,7 @@ namespace Application.Services
     public interface IAnalyticsService
     {
         Task<DashboardStatsDto> GetDashboardStatsAsync();
+        Task<List<PartyVoteShareDto>> GetPartyWiseVoteShareAsync(int? boothId = null);
+        Task<List<PoliticalParty>> GetPartiesAsync();
     }
 }

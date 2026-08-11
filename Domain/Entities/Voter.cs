@@ -17,13 +17,18 @@ namespace Domain.Entities
         public string? HouseNo { get; set; }
         public int Age { get; set; }
         public string Gender { get; set; } = string.Empty;
-        public string Status { get; set; } = "Active";
+        public string Status { get; set; } = string.Empty;
         public string? Reason { get; set; }
+
+        public bool IsVoted { get; set; } = false;
+        public DateTime? VotedTime { get; set; }
 
         public int BoothId { get; set; }
         public Booth Booth { get; set; } = null!;
 
         public int? SubCasteId { get; set; }
         public SubCaste? SubCaste { get; set; }
+        public int? PreferredPartyId { get; set; }
+        public PoliticalParty? PreferredParty { get; set; }
     }
 }

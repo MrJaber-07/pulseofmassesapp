@@ -35,3 +35,10 @@ export const uploadVoterExcel = (formData) =>
 export const exportSurveyExcel = () => api.get('/Survey/export-excel', { responseType: 'blob' });
 export const resetVotedMarkings = () => api.post('/Survey/reset-voted');
 export const getDashboardStats = () => api.get('/Analytics/dashboard-stats');
+
+
+export const searchVoterByEpic = (epicNo) => 
+  api.get(`/Voters/search-epic?epicNo=${encodeURIComponent(epicNo)}`);
+
+export const markVoterAsVoted = (voterId) => 
+  api.post(`/Voters/${voterId}/mark-voted`);

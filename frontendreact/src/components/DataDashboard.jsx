@@ -6,6 +6,7 @@ import {
   PieChart, Pie, Cell, Legend, CartesianGrid, AreaChart, Area
 } from 'recharts';
 import { getDashboardStats } from '../services/voterService';
+import PartyVoteShareWidget from './PartyVoteShareWidget'; // Added Import
 
 // Dedicated Distinct Color Palettes
 const GENDER_COLORS = {
@@ -21,6 +22,19 @@ const STATUS_COLORS = {
   Deleted: '#d32f2f',   // Bright Red
   Shifted: '#f57c00'    // Amber Orange
 };
+
+const BAR_COLORS = [
+  '#e65100', // Deep Orange
+  '#1976d2', // Blue
+  '#2e7d32', // Emerald Green
+  '#8e24aa', // Purple
+  '#d81b60', // Rose
+  '#00838f', // Teal
+  '#f57c00', // Amber
+  '#c2185b', // Crimson
+  '#0288d1', // Light Blue
+  '#43a047'  // Green
+];
 
 const PALETTE = ['#1565c0', '#d81b60', '#2e7d32', '#f57c00', '#6a1b9a', '#00838f', '#c2185b', '#43a047'];
 
@@ -38,8 +52,15 @@ const DataDashboard = () => {
       .finally(() => setLoading(false));
   }, []);
 
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('refreshToken');
+    navigate('/login');
+  };
+
   const graphOptions = [
     { id: 'ALL', label: 'All Analytics Overview', icon: 'bi-grid-fill' },
+    { id: 'PARTY', label: 'Party Vote Share', icon: 'bi-flag-fill' }, // Added Party Filter
     { id: 'VILLAGE', label: 'Village-wise Distribution', icon: 'bi-house-door-fill' },
     { id: 'GENDER', label: 'Gender Demographics', icon: 'bi-gender-ambiguous' },
     { id: 'STATUS', label: 'Voter Status Breakdown', icon: 'bi-pie-chart-fill' },
@@ -93,8 +114,17 @@ const DataDashboard = () => {
             </div>
           </div>
 
-          {/* Right: Dashboard Icon & PulseOfTheMasses Branding */}
-          <div className="d-flex align-items-center gap-2">
+          {/* Right: Logout Button, Dashboard Icon & PulseOfTheMasses Branding */}
+          <div className="d-flex align-items-center gap-3">
+            <Button
+              variant="outline-light"
+              size="sm"
+              className="rounded-pill px-3 fw-semibold border-2"
+              onClick={handleLogout}
+            >
+              Logout
+            </Button>
+
             <div
               className="bg-white rounded-circle d-flex align-items-center justify-content-center shadow-sm overflow-hidden p-2"
               style={{ width: '44px', height: '44px', flexShrink: 0 }}
@@ -184,6 +214,13 @@ const DataDashboard = () => {
 
             {/* Analytics Grid */}
             <Row className="g-4">
+              {/* Party Vote Share Real-Time Widget */}
+              {(selectedGraph === 'ALL' || selectedGraph === 'PARTY') && (
+                <Col md={12}>
+                  <PartyVoteShareWidget />
+                </Col>
+              )}
+
               {/* Village Wise Chart */}
               {(selectedGraph === 'ALL' || selectedGraph === 'VILLAGE') && (
                 <Col md={12}>
@@ -197,14 +234,18 @@ const DataDashboard = () => {
                         <XAxis dataKey="label" stroke="#6c757d" />
                         <YAxis stroke="#6c757d" />
                         <Tooltip contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }} />
-                        <Bar dataKey="value" fill="#ff7043" radius={[8, 8, 0, 0]} />
+                        <Bar dataKey="value" radius={[8, 8, 0, 0]}>
+                          {stats?.villageWiseVoters?.map((entry, idx) => (
+                            <Cell key={`village-cell-${idx}`} fill={BAR_COLORS[idx % BAR_COLORS.length]} />
+                          ))}
+                        </Bar>
                       </BarChart>
                     </ResponsiveContainer>
                   </Card>
                 </Col>
               )}
 
-              {/* Gender Distribution Pie Chart (Distinct Colors) */}
+              {/* Gender Distribution Pie Chart */}
               {(selectedGraph === 'ALL' || selectedGraph === 'GENDER') && (
                 <Col md={6}>
                   <Card className="border-0 shadow-sm p-4 h-100" style={{ borderRadius: '20px' }}>
@@ -304,7 +345,11 @@ const DataDashboard = () => {
                         <XAxis type="number" stroke="#6c757d" />
                         <YAxis dataKey="label" type="category" width={100} stroke="#6c757d" />
                         <Tooltip />
-                        <Bar dataKey="value" fill="#8e24aa" radius={[0, 8, 8, 0]} />
+                        <Bar dataKey="value" radius={[0, 8, 8, 0]}>
+                          {stats?.casteWiseVoters?.map((entry, idx) => (
+                            <Cell key={`caste-cell-${idx}`} fill={BAR_COLORS[idx % BAR_COLORS.length]} />
+                          ))}
+                        </Bar>
                       </BarChart>
                     </ResponsiveContainer>
                   </Card>

@@ -23,6 +23,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, I
     public virtual DbSet<Caste> Castes { get; set; }
     public virtual DbSet<SubCaste> SubCastes { get; set; }
     public virtual DbSet<Voter> Voters { get; set; }
+    public virtual DbSet<PoliticalParty> PoliticalParties { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -68,6 +69,16 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, I
                   .OnDelete(DeleteBehavior.Restrict);
         });
 
+        // PoliticalParty Configuration
+        modelBuilder.Entity<PoliticalParty>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Name).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.Code).HasMaxLength(20);
+            entity.Property(e => e.ColorHex).HasMaxLength(10).HasDefaultValue("#1976d2");
+            entity.HasIndex(e => e.Name).IsUnique();
+        });
+
         // Voter Configuration
         modelBuilder.Entity<Voter>(entity =>
         {
@@ -92,6 +103,12 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, I
             entity.HasOne(e => e.SubCaste)
                   .WithMany(s => s.Voters)
                   .HasForeignKey(e => e.SubCasteId)
+                  .OnDelete(DeleteBehavior.SetNull);
+
+            // Optional Foreign Key Relationship to PoliticalParty
+            entity.HasOne(e => e.PreferredParty)
+                  .WithMany()
+                  .HasForeignKey(e => e.PreferredPartyId)
                   .OnDelete(DeleteBehavior.SetNull);
         });
 

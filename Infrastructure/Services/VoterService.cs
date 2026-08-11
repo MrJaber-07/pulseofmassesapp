@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 
 namespace Infrastructure.Services
@@ -28,7 +27,7 @@ namespace Infrastructure.Services
                 .Include(v => v.SubCaste).ThenInclude(sc => sc.Caste)
                 .AsNoTracking();
 
-            // 1. Global Search Term (Searches across text fields and linked relationships)
+            // 1. Global Search Term
             if (!string.IsNullOrWhiteSpace(request.SearchTerm))
             {
                 var term = request.SearchTerm.Trim().ToLower();
@@ -116,7 +115,12 @@ namespace Infrastructure.Services
 
         public async Task<IEnumerable<VoterDto>> GetAllAsync()
         {
-            var voters = await _unitOfWork.Repository<Voter>().GetAllAsync();
+            var voters = await _unitOfWork.Repository<Voter>()
+                .GetQueryable()
+                .Include(v => v.Booth).ThenInclude(b => b.Village)
+                .Include(v => v.SubCaste).ThenInclude(sc => sc.Caste)
+                .AsNoTracking()
+                .ToListAsync();
 
             return voters.Select(v => new VoterDto(
                 v.Id,
@@ -139,9 +143,52 @@ namespace Infrastructure.Services
             ));
         }
 
-        public async Task<VoterDto> GetByIdAsync(int id)
+        public async Task<VoterDto?> GetByIdAsync(int id)
         {
-            var v = await _unitOfWork.Repository<Voter>().GetByIdAsync(id);
+            // Fixed: Added Includes so Village & Caste names are populated
+            var v = await _unitOfWork.Repository<Voter>()
+                .GetQueryable()
+                .Include(v => v.Booth).ThenInclude(b => b.Village)
+                .Include(v => v.SubCaste).ThenInclude(sc => sc.Caste)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(v => v.Id == id);
+
+            if (v == null) return null;
+
+            return new VoterDto(
+                v.Id,
+                v.EPICNo,
+                v.SrNo,
+                v.FullName,
+                v.FatherOrHusbandName,
+                v.Surname,
+                v.HouseNo,
+                v.Age,
+                v.Gender,
+                v.Status,
+                v.Reason,
+                v.BoothId,
+                v.Booth?.Village?.Name,
+                v.Booth?.BoothNumber,
+                v.SubCasteId,
+                v.SubCaste?.Name,
+                v.SubCaste?.Caste?.Name
+            );
+        }
+
+        public async Task<VoterDto?> GetByEpicAsync(string epicNo)
+        {
+            if (string.IsNullOrWhiteSpace(epicNo)) return null;
+
+            var cleanEpic = epicNo.Trim().ToLower();
+            var v = await _unitOfWork.Repository<Voter>()
+                .GetQueryable()
+                .Include(v => v.Booth).ThenInclude(b => b.Village)
+                .Include(v => v.SubCaste).ThenInclude(sc => sc.Caste)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(v => v.EPICNo.ToLower() == cleanEpic);
+
+            if (v == null) return null;
 
             return new VoterDto(
                 v.Id,
@@ -186,6 +233,42 @@ namespace Infrastructure.Services
             await _unitOfWork.Commit();
 
             return voter.Id;
+        }
+
+        // Fixed: Assigns PreferredPartyId if provided
+        public async Task<TurnoutUpdateDto?> MarkVotedAsync(int id, int? preferredPartyId = null)
+        {
+            var voter = await _unitOfWork.Repository<Voter>().GetByIdAsync(id);
+            if (voter == null || voter.IsVoted)
+                return null;
+
+            voter.IsVoted = true;
+            voter.VotedTime = DateTime.UtcNow;
+
+            if (preferredPartyId.HasValue)
+            {
+                voter.PreferredPartyId = preferredPartyId.Value;
+            }
+
+            await _unitOfWork.Repository<Voter>().UpdateAsync(voter);
+            await _unitOfWork.Commit();
+
+            var boothVotersQuery = _unitOfWork.Repository<Voter>()
+                .GetQueryable()
+                .Where(v => v.BoothId == voter.BoothId);
+
+            var totalVoters = await boothVotersQuery.CountAsync();
+            var votedCount = await boothVotersQuery.CountAsync(v => v.IsVoted);
+            var percentage = totalVoters > 0 ? Math.Round((double)votedCount / totalVoters * 100, 2) : 0;
+
+            return new TurnoutUpdateDto
+            {
+                BoothId = voter.BoothId,
+                TotalVoters = totalVoters,
+                VotedCount = votedCount,
+                Percentage = percentage,
+                Timestamp = voter.VotedTime ?? DateTime.UtcNow
+            };
         }
 
         public async Task UpdateAsync(int id, UpdateVoterDto dto)
