@@ -1,4 +1,4 @@
-    using API.Extensions;
+using API.Extensions;
 using API.Hubs;
 using API.Services;
 using Application.Services;
@@ -8,7 +8,6 @@ using Infrastructure.Security.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
-
 
 try
 {
@@ -32,15 +31,14 @@ try
     builder.Services.AddSignalR();
     builder.Services.AddEntityServices();
     builder.Services.AddControllers();
-    builder.Services.AddSignalR();
     builder.Services.AddScoped<ITurnoutHubService, TurnoutHubService>();
 
-    // 1. Updated CORS policy with AllowCredentials() and Vite default port (5173)
+    // 1. Updated CORS policy to support Expo (port 8081) & dynamic LAN IPs for mobile
     builder.Services.AddCors(options =>
     {
         options.AddPolicy("AllowReactApp", policy =>
         {
-            policy.WithOrigins("http://localhost:3000", "http://localhost:3001", "http://localhost:5173")
+            policy.SetIsOriginAllowed(origin => true) // Allows localhost:8081, 192.168.1.8, and Vite/React
                   .AllowAnyHeader()
                   .AllowAnyMethod()
                   .AllowCredentials(); // REQUIRED FOR SIGNALR
@@ -53,15 +51,17 @@ try
     app.UseSwaggerUI();
 
     app.UseMiddleware<API.Middlewares.ExceptionMiddleware>();
-    app.UseHttpsRedirection();
 
-    // 2. Enable CORS BEFORE Authentication, Authorization, and Hub Mapping
+    // 2. Commented out HttpsRedirection for local HTTP mobile testing
+    // app.UseHttpsRedirection(); 
+
+    // 3. Enable CORS BEFORE Authentication, Authorization, and Hub Mapping
     app.UseCors("AllowReactApp");
 
     app.UseAuthentication();
     app.UseAuthorization();
 
-    // 3. Map SignalR Hub Endpoint AFTER CORS and Auth
+    // 4. Map SignalR Hub Endpoint AFTER CORS and Auth
     app.MapHub<TurnoutHub>("/hubs/turnout");
     app.MapControllers();
 

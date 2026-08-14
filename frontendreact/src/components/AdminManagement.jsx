@@ -1,13 +1,30 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Container, Card, Nav, Table, Button, Modal, Form, Badge, Alert, Spinner, Row, Col, InputGroup } from 'react-bootstrap';
+import {
+  Container,
+  Card,
+  Nav,
+  Table,
+  Button,
+  Modal,
+  Form,
+  Badge,
+  Alert,
+  Spinner,
+  Row,
+  Col,
+  InputGroup
+} from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
 import {
   getVillages, createVillage, updateVillage, deleteVillage,
   getBoothsByVillage, createBooth, updateBooth, deleteBooth,
   getCastes, createCaste, updateCaste, deleteCaste,
   masterSearchVoters, createVoter, updateVoter, deleteVoter,
-  uploadVoterExcel
+  uploadVoterExcel, uploadVoterPdf
 } from '../services/voterService';
+
+// 1. IMPORTING THE PROFESSIONAL DRAG-AND-DROP COMPONENT
+import VoterPDFUpload from './VoterPDFUpload';
 
 // Helper to safely extract error message string from ASP.NET error object
 const parseApiError = (err, fallbackMsg = 'An error occurred.') => {
@@ -24,11 +41,12 @@ const parseApiError = (err, fallbackMsg = 'An error occurred.') => {
 const AdminManagement = () => {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
+  const pdfInputRef = useRef(null);
 
   const [activeTab, setActiveTab] = useState('voters');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [uploadingType, setUploadingType] = useState(null); // 'excel' | 'pdf' | null
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -50,6 +68,9 @@ const AdminManagement = () => {
   // Modal & Form State
   const [showModal, setShowModal] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  
+  // STATE FOR THE NEW RAW PDF UPLOAD MODAL
+  const [showPdfUploadModal, setShowPdfUploadModal] = useState(false);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -143,19 +164,47 @@ const AdminManagement = () => {
     const uploadFormData = new FormData();
     uploadFormData.append('file', file);
 
-    setUploading(true);
+    setUploadingType('excel');
     setError('');
     setSuccess('');
 
     try {
-      await uploadVoterExcel(uploadFormData);
-      setSuccess('Excel voters file uploaded and imported successfully!');
+      const res = await uploadVoterExcel(uploadFormData);
+      const imported = res.data?.imported ?? res.data?.Imported ?? 0;
+      const skipped = res.data?.skipped ?? res.data?.Skipped ?? 0;
+      setSuccess(`Excel Processed: ${imported} imported, ${skipped} skipped.`);
       loadTabData();
     } catch (err) {
       setError(parseApiError(err, 'Failed to import Excel file.'));
     } finally {
-      setUploading(false);
+      setUploadingType(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  // Handle PDF Upload
+  const handlePdfUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const uploadFormData = new FormData();
+    uploadFormData.append('file', file);
+
+    setUploadingType('pdf');
+    setError('');
+    setSuccess('');
+
+    try {
+      const res = await uploadVoterPdf(uploadFormData);
+      const imported = res.data?.imported ?? res.data?.Imported ?? 0;
+      const skipped = res.data?.skipped ?? res.data?.Skipped ?? 0;
+      setSuccess(`PDF Processed: ${imported} imported, ${skipped} skipped.`);
+      loadTabData();
+    } catch (err) {
+      setError(parseApiError(err, 'Failed to import PDF file.'));
+    } finally {
+      setUploadingType(null);
+      if (pdfInputRef.current) pdfInputRef.current.value = '';
     }
   };
 
@@ -323,6 +372,22 @@ const AdminManagement = () => {
 
   return (
     <div style={{ backgroundColor: '#f4f6f9', minHeight: '100vh', paddingBottom: '40px' }}>
+      {/* Hidden File Inputs */}
+      <input
+        type="file"
+        ref={fileInputRef}
+        onChange={handleExcelUpload}
+        accept=".xlsx, .xls"
+        style={{ display: 'none' }}
+      />
+      <input
+        type="file"
+        ref={pdfInputRef}
+        onChange={handlePdfUpload}
+        accept=".pdf"
+        style={{ display: 'none' }}
+      />
+
       {/* Enterprise Header Bar */}
       <header
         className="text-white px-4 py-3 mb-4"
@@ -358,30 +423,60 @@ const AdminManagement = () => {
             </div>
           </div>
 
-          <div className="d-flex align-items-center gap-3">
-            <input type="file" ref={fileInputRef} onChange={handleExcelUpload} accept=".xlsx, .xls" style={{ display: 'none' }} />
-
+          <div className="d-flex align-items-center gap-2">
+            {/* Import Excel Button */}
             <Button
               variant="light"
               size="sm"
               className="rounded-pill px-3 fw-semibold shadow-sm"
               style={{ color: '#e65100' }}
               onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
+              disabled={Boolean(uploadingType)}
             >
-              {uploading ? (
+              {uploadingType === 'excel' ? (
                 <>
-                  <Spinner animation="border" size="sm" className="me-1" /> Uploading...
+                  <Spinner animation="border" size="sm" className="me-1" /> Importing Excel...
                 </>
               ) : (
                 'Import Excel'
               )}
             </Button>
 
+            {/* Import PDF Button */}
+            <Button
+              variant="light"
+              size="sm"
+              className="rounded-pill px-3 fw-semibold shadow-sm"
+              style={{ color: '#d32f2f' }}
+              onClick={() => pdfInputRef.current?.click()}
+              disabled={Boolean(uploadingType)}
+            >
+              {uploadingType === 'pdf' ? (
+                <>
+                  <Spinner animation="border" size="sm" className="me-1" /> Importing PDF...
+                </>
+              ) : (
+                'Import PDF'
+              )}
+            </Button>
+
+            {/* RAW PDF UPLOAD BUTTON */}
+            <Button
+              variant="light"
+              size="sm"
+              className="rounded-pill px-3 fw-semibold shadow-sm border-0"
+              style={{ color: '#1565c0' }} 
+              onClick={() => setShowPdfUploadModal(true)}
+              disabled={Boolean(uploadingType)}
+            >
+              <i className="bi bi-file-earmark-pdf-fill me-1"></i> Upload Raw PDF
+            </Button>
+
+            {/* Logout Button */}
             <Button
               variant="outline-light"
               size="sm"
-              className="rounded-pill px-3 fw-semibold border-2"
+              className="rounded-pill px-3 fw-semibold border-2 ms-2"
               onClick={handleLogout}
             >
               Logout
@@ -647,6 +742,26 @@ const AdminManagement = () => {
             </Modal.Footer>
           </Form>
         </Modal>
+
+        {/* 4. HIGHLY POLISHED MODAL FOR DRAG-AND-DROP UPLOAD */}
+        <Modal 
+          show={showPdfUploadModal} 
+          onHide={() => {
+            setShowPdfUploadModal(false);
+            loadTabData(); 
+          }} 
+          size="lg" 
+          centered
+          contentClassName="border-0 shadow-lg bg-white rounded-4" 
+        >
+          <Modal.Header closeButton className="border-0 pb-0 bg-white rounded-top-4">
+            {/* The close button is now perfectly integrated into the top corner */}
+          </Modal.Header>
+          <Modal.Body className="p-0 bg-white rounded-bottom-4" style={{ minHeight: '400px' }}>
+            <VoterPDFUpload />
+          </Modal.Body>
+        </Modal>
+
       </Container>
     </div>
   );

@@ -25,6 +25,15 @@ namespace API.Extensions
             services.AddScoped<ISurveyService, SurveyService>();
             services.AddScoped<IExcelImportService, ExcelImportService>();
             services.AddScoped<ITurnoutHubService, TurnoutHubService>();
+            services.AddScoped<IPdfImportService, PdfImportService>();
+            services.AddScoped<IMasterDataResolverService, MasterDataResolverService>();
+            services.AddScoped<IVoterImportProcessor, VoterImportProcessor>();
+            services.AddScoped<IExcelImportService, ExcelImportService>();
+            services.AddScoped<IPdfImportService, PdfImportService>();
+
+            services.AddScoped<IVoterRepository, VoterRepository>();
+            services.AddScoped<Application.UseCases.ImportVotersUseCase>();
+            services.AddHttpClient<IOcrService, PythonOcrService>();
 
             services.AddSignalR();
 

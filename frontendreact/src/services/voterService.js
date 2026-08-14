@@ -42,3 +42,8 @@ export const searchVoterByEpic = (epicNo) =>
 
 export const markVoterAsVoted = (voterId) => 
   api.post(`/Voters/${voterId}/mark-voted`);
+
+export const uploadVoterPdf = (formData) =>
+  api.post('/Import/upload-pdf', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  });

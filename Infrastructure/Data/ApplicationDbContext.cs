@@ -25,6 +25,8 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser, I
     public virtual DbSet<Voter> Voters { get; set; }
     public virtual DbSet<PoliticalParty> PoliticalParties { get; set; }
 
+    public DbSet<VoterDataByPdf> VoterDataByPdfs { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

@@ -222,6 +222,49 @@ namespace Infrastructure.Migrations
                     b.ToTable("Voters");
                 });
 
+            modelBuilder.Entity("Domain.Entities.VoterDataByPdf", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Age")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Booth")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EpicNumber")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("FullName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Gender")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("HouseNumber")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("RelationType")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("RelativeName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("SerialNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Village")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("VoterDataByPdfs");
+                });
+
             modelBuilder.Entity("Infrastructure.Security.Entities.ApplicationUser", b =>
                 {
                     b.Property<string>("Id")
